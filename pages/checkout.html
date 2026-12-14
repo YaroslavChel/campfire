@@ -47,6 +47,11 @@
   <main class="main">
     <h1 class="section-title checkout-title">Доставка й оплата</h1>
 
+    <p class="demo-notice">
+      ⚠️ Демонстраційний сайт: реальна оплата не виконується, справжні дані картки вводити не потрібно.
+      Для тесту: Visa <strong>4242 4242 4242 4242</strong>, термін <strong>12/30</strong>, CVV <strong>123</strong>.
+    </p>
+
     <!-- Оформлення замовлення -->
     <form class="checkout" id="checkout-form" novalidate>
 
@@ -156,6 +161,7 @@
             <p class="card-fields__note">🔒 Дані картки не зберігаються на сайті.</p>
           </div>
         </section>
+      </div>
 
       <!-- Підсумок замовлення -->
       <aside class="panel summary">
@@ -178,6 +184,9 @@
         <div class="summary-row summary-total"><span>До сплати</span><strong id="order-total">$0.00</strong></div>
 
         <button class="btn" type="submit" id="pay-btn">Оплатити</button>
+        <p class="order-error" id="order-error" role="alert" hidden>
+          Не вдалося оформити замовлення. Перевірте інтернет і спробуйте ще раз.
+        </p>
         <p class="summary-note">Безкоштовна доставка від $35 · повернення протягом 14 днів</p>
       </aside>
     </form>
@@ -220,6 +229,7 @@
   <script src="../assets/js/main.js"></script>
   <script src="../assets/js/cart.js"></script>
   <script src="../assets/js/search.js"></script>
+  <script src="../assets/js/config.js"></script>
   <script src="../assets/js/checkout.js"></script>
 </body>
 </html>

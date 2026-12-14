@@ -14,6 +14,51 @@ const PROMO_CODES = {
 
 const ORDERS_KEY = 'campfire-orders';
 
+// Заокруглення до копійок (щоб не було 16.990000000000002)
+const money = (value) => Math.round(value * 100) / 100;
+
+// Унікальний номер замовлення, наприклад CF-7K2M9QXA (без схожих символів 0/O, 1/I)
+function makeOrderNumber() {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = crypto.getRandomValues(new Uint8Array(8));
+  return 'CF-' + Array.from(bytes, (b) => alphabet[b % alphabet.length]).join('');
+}
+
+// Надсилає замовлення в таблицю orders у Supabase.
+// Повертає: 'saved' — збережено, 'failed' — помилка, 'not-configured' — Supabase ще не налаштований.
+async function saveOrderToSupabase(order) {
+  const configured =
+    typeof SUPABASE_URL !== 'undefined' && SUPABASE_URL.startsWith('http') &&
+    typeof SUPABASE_KEY !== 'undefined' && !SUPABASE_KEY.startsWith('ВАШ');
+  if (!configured) return 'not-configured';
+
+  const response = await fetch(`${SUPABASE_URL}/rest/v1/orders`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: SUPABASE_KEY,       // publishable-ключ іде саме в apikey
+      Prefer: 'return=minimal',   // відповідь без даних: читати замовлення з сайту не можна
+    },
+    body: JSON.stringify({
+      number: order.number,
+      fullname: order.customer.fullname,
+      phone: order.customer.phone,
+      email: order.customer.email,
+      city: order.customer.city,
+      address: order.customer.address,
+      payment: order.payment,
+      promo_code: order.promoCode || null,
+      items: order.items.map(({ id, name, price, quantity }) => ({ id, name, price, quantity })),
+      subtotal: money(order.totals.subtotal),
+      discount: money(order.totals.discount),
+      shipping: money(order.totals.shipping),
+      total: money(order.totals.total),
+    }),
+  });
+
+  return response.ok ? 'saved' : 'failed';
+}
+
 document.addEventListener('DOMContentLoaded', () => {
   const form = document.getElementById('checkout-form');
   const emptyEl = document.getElementById('checkout-empty');
@@ -190,7 +235,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // ----- Оформлення замовлення -----
-  form.addEventListener('submit', (event) => {
+  form.addEventListener('submit', async (event) => {
     event.preventDefault();
 
     let valid = true;
@@ -208,7 +253,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const totals = getTotals();
-    const orderNumber = 'CF-' + Date.now().toString().slice(-7);
+    const orderNumber = makeOrderNumber();
 
     const order = {
       number: orderNumber,
@@ -226,13 +271,38 @@ document.addEventListener('DOMContentLoaded', () => {
       totals,
     };
 
-    // Поки немає сервера — зберігаємо замовлення в браузері
+    // Блокуємо кнопку, щоб замовлення не відправилось двічі
+    const payBtn = document.getElementById('pay-btn');
+    payBtn.disabled = true;
+
+    // 1) Надсилаємо замовлення в Supabase
+    const orderError = document.getElementById('order-error');
+    orderError.hidden = true;
+
+    let result;
     try {
-      const orders = JSON.parse(localStorage.getItem(ORDERS_KEY)) || [];
-      orders.push(order);
-      localStorage.setItem(ORDERS_KEY, JSON.stringify(orders));
+      result = await saveOrderToSupabase(order);
     } catch {
-      // localStorage недоступний — просто продовжуємо
+      result = 'failed'; // немає інтернету або інша помилка зв'язку
+    }
+
+    // Не вдалося зберегти: кошик не чистимо, покупець може спробувати ще раз
+    if (result === 'failed') {
+      orderError.hidden = false;
+      payBtn.disabled = false;
+      return;
+    }
+
+    // 2) Supabase ще не налаштований (config.js) — зберігаємо в браузері, щоб можна було тестувати
+    if (result === 'not-configured') {
+      console.warn('Supabase не налаштований (assets/js/config.js): замовлення збережено лише в браузері.');
+      try {
+        const orders = JSON.parse(localStorage.getItem(ORDERS_KEY)) || [];
+        orders.push(order);
+        localStorage.setItem(ORDERS_KEY, JSON.stringify(orders));
+      } catch {
+        // localStorage недоступний — просто продовжуємо
+      }
     }
 
     saveCart([]); // очищаємо кошик
